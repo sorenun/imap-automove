@@ -70,6 +70,8 @@ func TestLoadRejects(t *testing.T) {
 		"address in list":  {"DOMAIN_WHITELIST": "@alias.example"},
 		"auth server":      {"TRUSTED_AUTH_SERVERS": "mx.example.com; dmarc=pass"},
 		"no auth server":   {"TRUSTED_AUTH_SERVERS": ","},
+		"forwarded value":  {"CHECK_FORWARDED_DMARC": "yes"},
+		"forwarded alone":  {"CHECK_FORWARDED_DMARC": "true", "TRUSTED_AUTH_SERVERS": ""},
 		"lookback text":    {"LOOKBACK_MINUTES": "ten"},
 		"max age zero":     {"MAX_AGE_MINUTES": "0"},
 		"max age overflow": {"MAX_AGE_MINUTES": "9000000000000000"},
@@ -105,6 +107,15 @@ func TestLoadWarnsWithoutSenderVerification(t *testing.T) {
 		c, err := Load(env(t, map[string]string{"MODE": mode, "TRUSTED_AUTH_SERVERS": ""}))
 		if err != nil || len(c.AuthServers) != 0 || len(c.Warnings) != want {
 			t.Errorf("mode %s: got %+v, %v", mode, c, err)
+		}
+	}
+}
+
+func TestLoadCheckForwardedDMARC(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "false": false, " true ": true} {
+		c, err := Load(env(t, map[string]string{"CHECK_FORWARDED_DMARC": v}))
+		if err != nil || c.CheckForwardedDMARC != want {
+			t.Errorf("%q: got %+v, %v, want %v", v, c, err, want)
 		}
 	}
 }

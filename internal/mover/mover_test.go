@@ -213,6 +213,7 @@ func TestForgedSenderIsNotMoved(t *testing.T) {
 		h := setup(t, f, func(o *Options) {
 			o.Mode, o.Domains = mode, []string{"alias.example"}
 			o.AuthServers = []string{"mx.example.com"}
+			o.CheckForwardedDMARC = true
 		})
 		h.run()
 		const result = "Authentication-Results: mx.example.com; dmarc=%s header.from=alias.example\r\n"
@@ -226,6 +227,21 @@ func TestForgedSenderIsNotMoved(t *testing.T) {
 		if !strings.Contains(f.target[0], "<genuine>") {
 			t.Errorf("wrong message moved: %s", f.target[0])
 		}
+	}
+}
+
+func TestForwardedFailureIsIgnoredByDefault(t *testing.T) {
+	f := newFake()
+	h := setup(t, f, func(o *Options) { o.AuthServers = []string{"mx.example.com"} })
+	h.run()
+	const result = "Authentication-Results: mx.example.com; dmarc=%s header.from=alias.example\r\n"
+	f.add(fmt.Sprintf(result, "pass")+"Authentication-Results: out1.alias.example; dmarc=fail header.from=shop.example\r\n"+
+		header("shop_at_shop.example_me@alias.example", start, "relayed"), start)
+	f.add(fmt.Sprintf(result, "fail")+header("a@alias.example", start, "forged"), start)
+	h.run()
+	h.want(1, 1)
+	if !strings.Contains(f.target[0], "<relayed>") {
+		t.Errorf("wrong message moved: %s", f.target[0])
 	}
 }
 

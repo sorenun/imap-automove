@@ -20,7 +20,7 @@ const (
 	ModeDomainWhitelist Mode = "domain_whitelist"
 )
 
-// Config holds the validated settings. No setting has a built-in default.
+// Config holds the validated settings. Required settings have no default.
 type Config struct {
 	Host          string
 	Port          int
@@ -35,6 +35,9 @@ type Config struct {
 	// AuthServers are the lowercase names of the servers whose
 	// Authentication-Results are trusted. If empty, senders are not verified.
 	AuthServers []string
+	// CheckForwardedDMARC also skips messages for which a server before the
+	// trusted ones, such as an alias service, reported dmarc=fail.
+	CheckForwardedDMARC bool
 
 	// Lookback is how far before startup already present messages are checked.
 	// It is negative when only messages received after startup are wanted.
@@ -135,6 +138,17 @@ func Load(getenv func(string) string) (*Config, error) {
 		}
 	} else if c.Mode == ModeDomainWhitelist {
 		c.Warnings = append(c.Warnings, "TRUSTED_AUTH_SERVERS is not set; messages with a forged From address may be moved")
+	}
+
+	switch get("CHECK_FORWARDED_DMARC") {
+	case "", "false":
+	case "true":
+		c.CheckForwardedDMARC = true
+		if get("TRUSTED_AUTH_SERVERS") == "" {
+			fail("TRUSTED_AUTH_SERVERS is required when CHECK_FORWARDED_DMARC is true")
+		}
+	default:
+		fail("CHECK_FORWARDED_DMARC must be true or false")
 	}
 
 	const maxMinutes = math.MaxInt64 / int64(time.Minute) / 2

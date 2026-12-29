@@ -1,6 +1,7 @@
 package message
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -44,8 +45,10 @@ func TestAuthenticated(t *testing.T) {
 		"injected before fail": {[]string{prefix + `spf=pass (x); dmarc=pass header.from=alias.example; dmarc=fail header.from=alias.example`, from}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := parse(tc.lines...).Authenticated([]string{"mx.example.com"}); got != tc.want {
-				t.Errorf("got %v, want %v", got, tc.want)
+			for _, check := range []bool{false, true} {
+				if got := parse(tc.lines...).Authenticated([]string{"mx.example.com"}, check); got != tc.want {
+					t.Errorf("check forwarded %v: got %v, want %v", check, got, tc.want)
+				}
 			}
 		})
 	}
@@ -71,7 +74,7 @@ func TestAuthenticatedWithSplitResults(t *testing.T) {
 		"spf.example.com":    false,
 		"out1.alias.example": false, // verified the original sender instead
 	} {
-		if got := info.Authenticated([]string{server}); got != want {
+		if got := info.Authenticated([]string{server}, true); got != want {
 			t.Errorf("%s: got %v, want %v", server, got, want)
 		}
 	}
@@ -104,7 +107,36 @@ func TestAuthenticatedWithRelay(t *testing.T) {
 		"pass only in arc":     {[]string{"ARC-Authentication-Results: i=1; mx.example.com; dmarc=pass header.from=alias.example", from}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := parse(tc.lines...).Authenticated([]string{"mx.example.com"}); got != tc.want {
+			if got := parse(tc.lines...).Authenticated([]string{"mx.example.com"}, true); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Without the check, results from before the trusted server change nothing, but
+// its own failure still counts.
+func TestAuthenticatedIgnoresForwardedFailure(t *testing.T) {
+	const (
+		result = "Authentication-Results: mx.example.com; dmarc=%s header.from=alias.example"
+		from   = "From: Shop <info_at_shop.example_me@alias.example>"
+	)
+	pass, fail := fmt.Sprintf(result, "pass"), fmt.Sprintf(result, "fail")
+	for name, tc := range map[string]struct {
+		lines []string
+		want  bool
+	}{
+		"relay failed":        {[]string{pass, "Authentication-Results: out1.alias.example; dmarc=fail header.from=shop.example", from}, true},
+		"relay failed in arc": {[]string{pass, "ARC-Authentication-Results: i=1; out1.alias.example; dmarc=fail header.from=shop.example", from}, true},
+		"nameless failed":     {[]string{pass, "Authentication-Results: dmarc=fail header.from=shop.example", from}, true},
+		"copy of own name":    {[]string{pass, fail, from}, true},
+
+		"trusted failed":       {[]string{fail, from}, false},
+		"trusted failed first": {[]string{fail, pass, from}, false},
+		"pass only from relay": {[]string{"Authentication-Results: out1.alias.example; dmarc=pass header.from=alias.example", from}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parse(tc.lines...).Authenticated([]string{"mx.example.com"}, false); got != tc.want {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})

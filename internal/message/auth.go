@@ -26,18 +26,20 @@ type method struct {
 // From domain, by DMARC or by a DKIM signature of the domain or its parent.
 //
 // Results below those of a trusted server come from earlier servers, such as
-// an alias service that replaced the original sender, or from the sender. Only
-// failures count there: a sender can add results, but not remove any.
-func (i Info) Authenticated(trusted []string) bool {
+// an alias service that replaced the original sender, or from the sender. They
+// are ignored unless checkForwarded is set, and even then only failures count: a
+// sender can add results, but not remove any.
+func (i Info) Authenticated(trusted []string, checkForwarded bool) bool {
 	var seen, confirmed []string
 	for _, r := range i.AuthResults {
 		isTrusted := slices.Contains(trusted, r.Server)
-		if r.dmarcFailed && (isTrusted || len(seen) > 0) {
-			return false
-		}
 		// A server adds its own field above everything it received, so any
 		// further one with its name may be forged.
-		if !isTrusted || r.arc || slices.Contains(seen, r.Server) {
+		usable := isTrusted && !r.arc && !slices.Contains(seen, r.Server)
+		if r.dmarcFailed && (usable || checkForwarded && (isTrusted || len(seen) > 0)) {
+			return false
+		}
+		if !usable {
 			continue
 		}
 		seen = append(seen, r.Server)

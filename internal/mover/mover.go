@@ -55,9 +55,12 @@ type Options struct {
 	Domains []string
 	// AuthServers are trusted to verify senders. If empty, nothing is verified.
 	AuthServers []string
-	Lookback    time.Duration
-	MaxAge      time.Duration
-	DryRun      bool
+	// CheckForwardedDMARC also skips messages that failed DMARC at a server
+	// before the trusted ones.
+	CheckForwardedDMARC bool
+	Lookback            time.Duration
+	MaxAge              time.Duration
+	DryRun              bool
 
 	Connect func(ctx context.Context) (Session, error)
 	Report  func(up bool)
@@ -366,7 +369,7 @@ func (m *Mover) handle(s Session, it *item, msg mailbox.Message) error {
 		!slices.ContainsFunc(info.FromDomains, func(d string) bool { return slices.Contains(m.opts.Domains, d) }) {
 		return skip("sender domain not in whitelist", "from_domains", info.FromDomains)
 	}
-	if len(m.opts.AuthServers) > 0 && !info.Authenticated(m.opts.AuthServers) {
+	if len(m.opts.AuthServers) > 0 && !info.Authenticated(m.opts.AuthServers, m.opts.CheckForwardedDMARC) {
 		return skip("sender not verified", "from_domains", info.FromDomains, "auth_servers", info.AuthServers(),
 			"dmarc_failed_by", info.DMARCFailedBy())
 	}

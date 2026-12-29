@@ -49,14 +49,15 @@ func run(dryRun bool) int {
 	defer reporter.Close()
 
 	m := mover.New(mover.Options{
-		Mode:        cfg.Mode,
-		Domains:     cfg.Domains,
-		AuthServers: cfg.AuthServers,
-		Lookback:    cfg.Lookback,
-		MaxAge:      cfg.MaxAge,
-		DryRun:      dryRun,
-		Report:      reporter.Report,
-		Log:         log,
+		Mode:                cfg.Mode,
+		Domains:             cfg.Domains,
+		AuthServers:         cfg.AuthServers,
+		CheckForwardedDMARC: cfg.CheckForwardedDMARC,
+		Lookback:            cfg.Lookback,
+		MaxAge:              cfg.MaxAge,
+		DryRun:              dryRun,
+		Report:              reporter.Report,
+		Log:                 log,
 		Connect: func(ctx context.Context) (mover.Session, error) {
 			c, err := mailbox.Connect(ctx, mailbox.Options{
 				Host: cfg.Host, Port: cfg.Port,
